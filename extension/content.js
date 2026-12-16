@@ -1,5 +1,28 @@
-// Адрес сервера (на основном ПК — localhost, на других ПК в сети — IP сервера, например http://192.168.1.50:3000)
-const SERVER_URL = 'http://localhost:3000/api/fill-protocol';
+// Адрес сервера (используем 127.0.0.1, чтобы избежать задержек IPv6 в Windows)
+const SERVER_URL = 'http://192.168.0.3:3000'
+
+// Конфигурация полей МИС (поддерживает и старые field_*, и новые block_*)
+const FIELD_CONFIG = {
+  research: {
+    iframePrefixes: ['field_researchResults_', 'block_researchResults_'],
+    blockPrefixes: ['block_researchResults_'],
+    textareaSelectors: [
+      'textarea[id^="field_researchResults_"]',
+      'textarea[id^="block_researchResults_"]',
+      '[id^="block_researchResults_"] textarea'
+    ]
+  },
+  resolution: {
+    iframePrefixes: ['field_resolution_', 'block_resolution_'],
+    blockPrefixes: ['block_resolution_'],
+    textareaSelectors: [
+      'textarea[name="resolution"]',
+      'textarea[id^="field_resolution_"]',
+      'textarea[id^="block_resolution_"]',
+      '[id^="block_resolution_"] textarea'
+    ]
+  }
+};
 
 // Создаем плавающую панель управления в правом нижнем углу экрана
 function createFloatingWidget() {
@@ -39,30 +62,79 @@ function createFloatingWidget() {
   let recognition = null;
   let fullTranscript = '';
 
-  // Чтение текста из iframe TinyMCE по префиксу ID
-  function getTinyMceText(prefix) {
-    const iframe = document.querySelector(`iframe[id^="${prefix}"]`);
-    if (!iframe || !iframe.contentDocument) return '';
-    return iframe.contentDocument.body.innerText || '';
+  // Поиск iframe TinyMCE напрямую по префиксу или внутри контейнера block_*
+  function findTinyMceIframe(prefixes) {
+    for (const prefix of prefixes) {
+      const iframe = document.querySelector(`iframe[id^="${prefix}"]`);
+      if (iframe && iframe.contentDocument) return iframe;
+
+      const block = document.querySelector(`[id^="${prefix}"]`);
+      const innerIframe = block?.querySelector('iframe');
+      if (innerIframe && innerIframe.contentDocument) return innerIframe;
+    }
+    return null;
   }
 
-  // Запись текста обратно в iframe TinyMCE и синхронизация со скрытым textarea
-  function setTinyMceText(prefix, textareaSelector, newText, fontSize = '12pt') {
+  // Чтение текста из iframe TinyMCE или обычного поля/блока МИС
+  function getFieldText(prefixes, fallbackSelectors) {
+    const iframe = findTinyMceIframe(prefixes);
+    if (iframe) {
+      // innerText в TinyMCE превращает каждый <p> в \n\n — схлопываем лишние пустые строки
+      return (iframe.contentDocument.body.innerText || '')
+        .replace(/\r\n/g, '\n')
+        .replace(/\n{2,}/g, '\n')
+        .trim();
+    }
+
+    for (const selector of fallbackSelectors) {
+      const el = document.querySelector(selector);
+      if (el) {
+        const innerInput = el.querySelector?.('textarea, [contenteditable="true"]');
+        const raw = innerInput
+          ? (innerInput.value !== undefined ? innerInput.value : (innerInput.innerText || ''))
+          : (el.value !== undefined ? el.value : (el.innerText || ''));
+        return raw.replace(/\r\n/g, '\n').replace(/\n{2,}/g, '\n').trim();
+      }
+    }
+    return '';
+  }
+
+
+// Запись текста обратно в iframe TinyMCE и синхронизация со скрытым textarea
+  function setFieldText(prefixes, textareaSelectors, newText, fontSize = '12pt') {
     if (!newText) return;
 
-    const iframe = document.querySelector(`iframe[id^="${prefix}"]`);
-    const htmlContent = `<p><span style="font-size: ${fontSize}; font-family: 'times new roman', times, serif;">${newText.replace(/\n/g, '<br>')}</span></p>`;
+    const cleanText = newText.replace(/\r\n/g, '\n').replace(/\n{2,}/g, '\n').trim();
+    const iframe = findTinyMceIframe(prefixes);
+
+    // Каждую строку оформляем отдельным абзацем <p> с margin: 0, как в родных шаблонах МИС
+    const htmlContent = cleanText
+      .split('\n')
+      .map(line => `<p style="margin: 0;"><span style="font-size: ${fontSize}; font-family: 'times new roman', times, serif;">${line}</span></p>`)
+      .join('');
 
     if (iframe && iframe.contentDocument) {
       iframe.contentDocument.body.innerHTML = htmlContent;
     }
 
-    // Обновляем скрытый textarea для сохранения в МИС
-    const textarea = document.querySelector(textareaSelector);
-    if (textarea) {
-      textarea.value = htmlContent;
-      textarea.dispatchEvent(new Event('input', { bubbles: true }));
-      textarea.dispatchEvent(new Event('change', { bubbles: true }));
+    for (const selector of textareaSelectors) {
+      const el = document.querySelector(selector);
+      if (!el) continue;
+
+      const innerTextarea = el.querySelector?.('textarea');
+      const targetTextarea = innerTextarea || (el.tagName === 'TEXTAREA' ? el : null);
+
+      if (targetTextarea) {
+        targetTextarea.value = iframe ? htmlContent : cleanText;
+        targetTextarea.dispatchEvent(new Event('input', { bubbles: true }));
+        targetTextarea.dispatchEvent(new Event('change', { bubbles: true }));
+        break;
+      } else if (!iframe) {
+        const editable = el.querySelector?.('[contenteditable="true"]') || el;
+        editable.innerHTML = htmlContent;
+        editable.dispatchEvent(new Event('input', { bubbles: true }));
+        break;
+      }
     }
 
     // Принудительно вызываем сохранение внутри самого редактора TinyMCE на странице
@@ -115,41 +187,52 @@ function createFloatingWidget() {
       statusEl.textContent = '🔴 Идет запись...';
 
     } else {
-      // СТОП И ОТПРАВКА НА СЕРВЕР
+      // СТОП И ОТПРАВКА НА СЕРВЕР ЧЕРЕЗ BACKGROUND.JS
       recognition.stop();
       isRecording = false;
       btn.textContent = '🎙 Начать приём';
       btn.style.background = '#2563eb';
       statusEl.textContent = '⏳ ИИ заполняет...';
 
-      setTimeout(async () => {
-        const templateText = getTinyMceText('field_researchResults_');
-        if (!templateText) {
+      setTimeout(() => {
+        const researchPrefixes = ['field_researchResults_', 'block_researchResults_'];
+        const researchSelectors = ['textarea[id^="field_researchResults_"]', '[id^="block_researchResults_"]'];
+
+        const resolutionPrefixes = ['field_resolution_', 'block_resolution_'];
+        const resolutionSelectors = ['textarea[name="resolution"]', 'textarea[id^="field_resolution_"]', '[id^="block_resolution_"]'];
+
+        const researchTemplate = getFieldText(researchPrefixes, researchSelectors);
+        const resolutionTemplate = getFieldText(resolutionPrefixes, resolutionSelectors);
+
+        if (!researchTemplate.trim()) {
           statusEl.textContent = '⚠️ Поле шаблона не найдено на странице';
           return;
         }
 
-        try {
-          const res = await fetch(SERVER_URL, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              templateText: templateText,
+        chrome.runtime.sendMessage(
+          {
+            type: 'FILL_PROTOCOL',
+            payload: {
+              researchTemplate: researchTemplate,
+              resolutionTemplate: resolutionTemplate,
               speechText: fullTranscript
-            })
-          });
-
-          const result = await res.json();
-          if (result.success) {
-            setTinyMceText('field_researchResults_', 'textarea[id^="field_researchResults_"]', result.data.researchResults, '12pt');
-            setTinyMceText('field_resolution_', 'textarea[name="resolution"]', result.data.resolution, '14pt');
-            statusEl.textContent = '✅ Готово! Проверьте цифры';
-          } else {
-            statusEl.textContent = '❌ Ошибка сервера';
+            }
+          },
+          (response) => {
+            if (chrome.runtime.lastError) {
+              statusEl.textContent = '❌ Ошибка расширения: ' + chrome.runtime.lastError.message;
+              return;
+            }
+            if (response && response.success && response.data.success) {
+              const resData = response.data.data;
+              setFieldText(researchPrefixes, researchSelectors, resData.researchResults, '12pt');
+              setFieldText(resolutionPrefixes, resolutionSelectors, resData.resolution, '14pt');
+              statusEl.textContent = '✅ Готово! Проверьте цифры';
+            } else {
+              statusEl.textContent = '❌ Нет связи: ' + (response?.error || response?.data?.error || 'сервер недоступен');
+            }
           }
-        } catch (err) {
-          statusEl.textContent = '❌ Нет связи с сервером';
-        }
+        );
       }, 400);
     }
   };
