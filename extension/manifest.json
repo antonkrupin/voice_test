@@ -1,0 +1,18 @@
+{
+  "manifest_version": 3,
+  "name": "Голосовой помощник УЗИ (Локальный ИИ)",
+  "version": "1.0",
+  "description": "Заполнение протоколов осмотра голосом",
+  "permissions": ["activeTab"],
+  "host_permissions": [
+    "http://localhost:3000/*",
+    "http://127.0.0*"
+  ],
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}

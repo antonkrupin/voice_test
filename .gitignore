@@ -1,0 +1,33 @@
+# Зависимости и сборки
+node_modules/
+dist/
+build/
+.vite/
+.next/
+coverage/
+
+# Окружение и секреты
+.env
+.env.*
+!.env.example
+
+# Локальные модели и аудиофайлы
+models/
+weights/
+*.bin
+*.onnx
+*.pt
+*.pth
+*.safetensors
+*.gguf
+*.wav
+*.mp3
+*.ogg
+*.webm
+
+# Системные файлы и логи
+*.log
+logs/
+tmp/
+.DS_Store
+Thumbs.db

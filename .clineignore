@@ -1,0 +1,51 @@
+# Зависимости и сборки (frontend / extension)
+node_modules/
+dist/
+build/
+.vite/
+.next/
+coverage/
+package-lock.json
+yarn.lock
+pnpm-lock.yaml
+
+# Python и окружение (server)
+venv/
+.venv/
+env/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+
+# Веса локальных моделей и тяжелые бинарники
+models/
+weights/
+checkpoints/
+*.bin
+*.onnx
+*.pt
+*.pth
+*.safetensors
+*.gguf
+*.pkl
+
+# Тестовые аудиозаписи и медиафайлы
+*.wav
+*.mp3
+*.ogg
+*.webm
+*.flac
+*.m4a
+*.pcm
+
+# Логи, временные файлы и секреты
+*.log
+logs/
+tmp/
+temp/
+.DS_Store
+Thumbs.db
+.env
+.env.*
