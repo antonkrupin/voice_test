@@ -15,6 +15,7 @@ export interface HistoryRecord {
   id: number;
   profileId: string | null;
   profileName: string | null;
+  patientName: string | null;
   profile: Profile | null;
   ipAddress: string | null;
   cabinet: string;

@@ -61,6 +61,7 @@ const HistoryPage: FC = () => {
               <tr>
                 <th style={styles.th}>ID</th>
                 <th style={styles.th}>Профиль</th>
+                <th style={styles.th}>ФИО пациента</th>
                 <th style={styles.th}>Статус</th>
                 <th style={styles.th}>Текст речи</th>
                 <th style={styles.th}>Патология</th>
@@ -73,6 +74,7 @@ const HistoryPage: FC = () => {
                 <tr key={item.id}>
                   <td style={styles.td}>{item.id}</td>
                   <td style={styles.td}>{item.profileName || '—'}</td>
+                  <td style={styles.td}>{item.patientName || '—'}</td>
                   <td style={styles.td}>
                     <span
                       style={{

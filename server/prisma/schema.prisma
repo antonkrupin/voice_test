@@ -28,6 +28,7 @@ model RecognitionHistory {
   profileId         String?   @map("profile_id")
   profileName       String?   @map("profile_name")
   profile           Profile?  @relation(fields: [profileId], references: [id], onDelete: SetNull)
+  patientName       String?   @default("") @map("patient_name")
   ipAddress         String?   @map("ip_address")
   cabinet           String    @default("ПК в сети")
   speechText        String    @map("speech_text")

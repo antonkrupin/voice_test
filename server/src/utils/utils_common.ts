@@ -56,6 +56,7 @@ export const checkNumbers = (speechText: string, outputText: string, templateTex
 export const saveHistory = async ({
   profileId,
   profileName,
+  patientName,
   ipAddress,
   cabinet,
   speechText,
@@ -73,6 +74,7 @@ export const saveHistory = async ({
 }: {
   profileId?: string | null;
   profileName: string | null;
+  patientName?: string | null;
   ipAddress: string;
   cabinet: string;
   speechText: string;
@@ -89,10 +91,12 @@ export const saveHistory = async ({
   responseTimeMs?: number;
 }) => {
   try {
+    const safeProfileId = profileId && profileId !== 'generic' ? profileId : null;
     await prisma.recognitionHistory.create({
       data: {
-        profileId: profileId || null,
+        profileId: safeProfileId,
         profileName,
+        patientName: patientName || '',
         ipAddress,
         cabinet,
         speechText,

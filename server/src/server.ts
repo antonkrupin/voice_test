@@ -111,12 +111,14 @@ ${rulesText}
 - Дробные числа словами ("три и два", "три запятая два") записывай через точку: "3.2". Если в шаблоне после {{N}} стоит "мм", а врач сказал "3.2 сантиметра" — переведи в миллиметры ("32").
 - Если врач сообщил о патологии, которой нет в тексте шаблона, запиши её краткой формулировкой в поле "pathology" (иначе оставь "").
 - Все, что врач произнес после слова "Заключение" (или сформулировал как вывод в конце), запиши в поле "resolution" (без самого слова "Заключение" в начале, с заглавной буквы), ЕСЛИ в ШАБЛОНЕ ЗАКЛЮЧЕНИЯ нет пронумерованных слотов {{N}}. Иначе оставь "resolution": "".${hintsText}
+- Если врач назвал ФИО пациента (например: "пациент Иванов", "больная Петрова Мария Сергеевна", "Иванов Иван Иванович", "пациентка Сидорова" и т.п.) — запиши полное ФИО в поле "patientName". Если ФИО не было названо — оставь "patientName": "".
 
 Верни ТОЛЬКО валидный JSON формата:
 {
   "slots": { "1": "значение" },
   "pathology": "",
-  "resolution": ""
+  "resolution": "",
+  "patientName": ""
 }`;
 };
 // ── Эндпоинт ──
@@ -151,6 +153,7 @@ app.post('/api/fill-protocol', async (req, res) => {
   let slots: Record<string, string> = {};
   let pathology = '';
   let llmResolution = '';
+  let patientName = '';
 
   try {
     const response = await axios.post(API_URL, {
@@ -183,6 +186,7 @@ app.post('/api/fill-protocol', async (req, res) => {
     slots = parsed.slots && typeof parsed.slots === 'object' ? parsed.slots : {};
     pathology = parsed.pathology || '';
     llmResolution = parsed.resolution || '';
+    patientName = parsed.patientName || '';
 
     const { assembledResearch, rawResolution } = handler.assembleResult({
       numberedResearch,
@@ -199,6 +203,7 @@ app.post('/api/fill-protocol', async (req, res) => {
     await saveHistory({
       profileId: activeProfile.id,
       profileName: activeProfile.name,
+      patientName,
       ipAddress: meta.ip,
       cabinet: meta.cabinet,
       speechText,
@@ -230,6 +235,141 @@ app.post('/api/fill-protocol', async (req, res) => {
     await saveHistory({
       profileId: activeProfile.id,
       profileName: activeProfile.name,
+      patientName,
+      ipAddress: meta.ip,
+      cabinet: meta.cabinet,
+      speechText,
+      templateText: baseResearch,
+      resolutionTemplate,
+      filledSlots: slots,
+      pathology,
+      resolution: llmResolution,
+      status: 'error',
+      errorMessage: String(errMsg),
+      llmModel: MODEL_NAME,
+      responseTimeMs,
+    });
+
+    res.status(500).json({ success: false, error: JSON.stringify(errMsg) });
+  }
+});
+
+// ── Эндпоинт без записи в браузер (только БД) ──
+app.post('/api/fill-protocol/silent', async (req, res) => {
+  const { researchTemplate, resolutionTemplate = '', templateText, speechText } = req.body;
+  const baseResearch = researchTemplate ?? templateText ?? '';
+  const startTime = Date.now();
+
+  if (!speechText || !speechText.trim()) {
+    writeLog(req, 'ПУСТО', 'Пустой текст распознавания (silent)');
+    return res.status(400).json({ success: false, error: 'Пустая запись речи' });
+  }
+
+  const activeProfile = detectProfile(`${baseResearch}\n${resolutionTemplate}`);
+  const handler = getHandler(activeProfile.id);
+
+  const rulesText = (activeProfile.specificRules || []).map((r: string, i: number) => `${i + 1}. ${r}`).join('\n');
+  const hintsText = activeProfile.terminologyHints
+    ? `\nСЛОВАРЬ ТЕРМИНОВ ЭТОГО ШАБЛОНА: ${activeProfile.terminologyHints}`
+    : '';
+
+  const { numberedResearch, numberedResolution } = handler.prepareTemplate({
+    researchTemplate: baseResearch,
+    resolutionTemplate,
+  });
+
+  const combinedNumberedPrompt = numberedResolution.trim()
+    ? `ШАБЛОН ОСМОТРА:\n${numberedResearch}\n\nШАБЛОН ЗАКЛЮЧЕНИЯ:\n${numberedResolution}`
+    : `ШАБЛОН ОСМОТРА:\n${numberedResearch}`;
+
+  let responseTimeMs = 0;
+  let slots: Record<string, string> = {};
+  let pathology = '';
+  let llmResolution = '';
+  let patientName = '';
+
+  try {
+    const response = await axios.post(API_URL, {
+      model: MODEL_NAME,
+      temperature: 0,
+      messages: [
+        {
+          role: 'system',
+          content: buildSystemPrompt(activeProfile.name, rulesText, hintsText),
+        },
+        {
+          role: 'user',
+          content: `${combinedNumberedPrompt}\n\nРЕЧЬ ВРАЧА:\n${speechText}\n\nJSON:`,
+        },
+      ],
+    });
+    responseTimeMs = Date.now() - startTime;
+
+    const firstChoice = Array.isArray(response.data?.choices)
+      ? response.data.choices.at(0)
+      : null;
+    const rawReply = firstChoice?.message?.content;
+
+    if (!rawReply) {
+      throw new Error('Модель вернула пустой ответ или неверную структуру');
+    }
+
+    const cleanJson = String(rawReply).replace(/```json|```/g, '').trim();
+    const parsed = JSON.parse(cleanJson);
+    slots = parsed.slots && typeof parsed.slots === 'object' ? parsed.slots : {};
+    pathology = parsed.pathology || '';
+    llmResolution = parsed.resolution || '';
+    patientName = parsed.patientName || '';
+
+    const { assembledResearch, rawResolution } = handler.assembleResult({
+      numberedResearch,
+      numberedResolution,
+      parsed,
+    });
+
+    const safeResearch = checkNumbers(speechText, assembledResearch, baseResearch);
+    const safeResolution = checkNumbers(speechText, rawResolution, resolutionTemplate);
+
+    writeLog(req, 'SILENT_УСПЕХ', `Профиль: ${activeProfile.name} | Заполнено слотов: ${Object.keys(slots).length}`);
+
+    const meta = getRequestMeta(req);
+    await saveHistory({
+      profileId: activeProfile.id,
+      profileName: activeProfile.name,
+      patientName,
+      ipAddress: meta.ip,
+      cabinet: meta.cabinet,
+      speechText,
+      templateText: baseResearch,
+      resolutionTemplate,
+      filledSlots: slots,
+      pathology,
+      resolution: llmResolution,
+      resultResearch: safeResearch,
+      resultResolution: safeResolution,
+      status: 'success',
+      llmModel: MODEL_NAME,
+      responseTimeMs,
+    });
+
+    // Не возвращаем researchResults/resolution — только подтверждение записи
+    res.json({
+      success: true,
+      data: {
+        patientName,
+        filledSlotsCount: Object.keys(slots).length,
+      },
+    });
+  } catch (error: any) {
+    responseTimeMs = responseTimeMs || Date.now() - startTime;
+    const errMsg = error.response?.data?.error || error.message;
+    writeLog(req, 'SILENT_ОШИБКА', JSON.stringify(errMsg));
+
+    const meta = getRequestMeta(req);
+    await saveHistory({
+      profileId: activeProfile.id,
+      profileName: activeProfile.name,
+      patientName,
       ipAddress: meta.ip,
       cabinet: meta.cabinet,
       speechText,

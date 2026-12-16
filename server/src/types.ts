@@ -6,6 +6,7 @@ export interface LLMResponse {
   slots: SlotMap;
   pathology: string;
   resolution: string;
+  patientName?: string;
 }
 
 export interface ProfileData {
@@ -20,6 +21,7 @@ export interface ProfileData {
 export interface HistoryCreateInput {
   profileId?: string | null;
   profileName: string | null;
+  patientName?: string | null;
   ipAddress: string;
   cabinet: string;
   speechText: string;
