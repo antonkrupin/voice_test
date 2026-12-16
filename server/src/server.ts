@@ -10,6 +10,7 @@ import {
   getHandler,
 } from './utils/index.js';
 import prisma from './db.js';
+import apiRoutes from './routes.js';
 
 const app = express();
 
@@ -19,6 +20,9 @@ app.use((req, res, next) => {
 });
 app.use(cors());
 app.use(express.json());
+
+// ── API роуты (профили, история) ──
+app.use('/api', apiRoutes);
 
 interface LoadedProfile {
   id: string;
