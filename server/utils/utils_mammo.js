@@ -1,9 +1,28 @@
+/**
+ * Очищает HTML-теги и декодирует HTML-сущности в тексте.
+ */
+const stripHtml = (text) => {
+  return String(text || '')
+    .replace(/<[^>]*>/g, '')
+    .replace(/&nbsp;/g, ' ')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&[a-zA-Z]+;/g, '')
+    .trim();
+};
+
 export const prepareTemplate = ({ researchTemplate = '', resolutionTemplate = '' }) => {
   let slotCounter = 0;
   const nextSlot = () => `{{${++slotCounter}}}`;
 
+  const cleanResearch = stripHtml(researchTemplate);
+  const cleanResolution = stripHtml(resolutionTemplate);
+
   // 1. Разметка поля обследования (researchTemplate)
-  let numberedResearch = String(researchTemplate)
+  let numberedResearch = String(cleanResearch)
     .replace(
       /((?:Правая|Левая)\s+молочная\s+железа:\s*)ASR\b/gi,
       (_, prefix) => `${prefix}${nextSlot()}`
@@ -18,7 +37,7 @@ export const prepareTemplate = ({ researchTemplate = '', resolutionTemplate = ''
     );
 
   // 2. Разметка поля заключения (resolutionTemplate) — продолжает нумерацию слотов!
-  let numberedResolution = String(resolutionTemplate)
+  let numberedResolution = String(cleanResolution)
     .replace(
       /(Rg-\s*картина может соответствовать\s+)[\s\S]*?(?=\s*Правая молочная железа\s+BI-RADS)/i,
       (_, prefix) => `${prefix}${nextSlot()}. `
@@ -58,10 +77,17 @@ export const assembleResult = ({ numberedResearch, numberedResolution, parsed })
   }
 
   // Сборка заключения
-  let rawResolution = fillSlots(numberedResolution)
-    .replace(/\s*\{\{\d+\}\}/g, '')
-    .replace(/\n{3,}/g, '\n\n')
-    .trim();
+  let rawResolution;
+  if (numberedResolution.includes('{{')) {
+    rawResolution = fillSlots(numberedResolution)
+      .replace(/\s*\{\{\d+\}\}/g, '')
+      .replace(/\n{3,}/g, '\n\n')
+      .trim();
+  } else if (parsed.resolution && String(parsed.resolution).trim() !== '') {
+    rawResolution = String(parsed.resolution).trim();
+  } else {
+    rawResolution = '';
+  }
 
   return { assembledResearch, rawResolution };
 };

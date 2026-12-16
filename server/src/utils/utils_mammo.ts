@@ -1,3 +1,21 @@
+/**
+ * Очищает HTML-теги и декодирует HTML-сущности в тексте.
+ * Нужно для корректной работы регексов, если шаблон пришёл как HTML
+ * (например, при fallback расширения на textarea вместо TinyMCE iframe).
+ */
+const stripHtml = (text: string): string => {
+  return String(text || '')
+    .replace(/<[^>]*>/g, '')       // удаляем HTML-теги
+    .replace(/&nbsp;/g, ' ')        // неразрывный пробел → обычный
+    .replace(/&amp;/g, '&')         // &
+    .replace(/&lt;/g, '<')          // <
+    .replace(/&gt;/g, '>')          // >
+    .replace(/&quot;/g, '"')        // "
+    .replace(/&#39;/g, "'")         // '
+    .replace(/&[a-zA-Z]+;/g, '')    // прочие entities удаляем
+    .trim();
+};
+
 export const prepareTemplate = ({
   researchTemplate = '',
   resolutionTemplate = '',
@@ -8,8 +26,12 @@ export const prepareTemplate = ({
   let slotCounter = 0;
   const nextSlot = () => `{{${++slotCounter}}}`;
 
+  // Очищаем от HTML, чтобы регексы работали независимо от формата входа
+  const cleanResearch = stripHtml(researchTemplate);
+  const cleanResolution = stripHtml(resolutionTemplate);
+
   // 1. Разметка поля обследования (researchTemplate)
-  let numberedResearch = String(researchTemplate)
+  let numberedResearch = String(cleanResearch)
     .replace(
       /((?:Правая|Левая)\s+молочная\s+железа:\s*)ASR\b/gi,
       (_, prefix: string) => `${prefix}${nextSlot()}`
@@ -24,7 +46,7 @@ export const prepareTemplate = ({
     );
 
   // 2. Разметка поля заключения (resolutionTemplate) — продолжает нумерацию слотов!
-  let numberedResolution = String(resolutionTemplate)
+  let numberedResolution = String(cleanResolution)
     .replace(
       /(Rg-\s*картина может соответствовать\s+)[\s\S]*?(?=\s*Правая молочная железа\s+BI-RADS)/i,
       (_, prefix: string) => `${prefix}${nextSlot()}. `
@@ -72,10 +94,23 @@ export const assembleResult = ({
   }
 
   // Сборка заключения
-  let rawResolution = fillSlots(numberedResolution)
-    .replace(/\s*\{\{\d+\}\}/g, '')
-    .replace(/\n{3,}/g, '\n\n')
-    .trim();
+  // Если в numberedResolution есть слоты {{N}} — заполняем их через LLM-слоты.
+  // Если слотов нет — используем parsed.resolution напрямую (LLM кладёт туда
+  // текст заключения, когда нет нумерованных полей в шаблоне заключения).
+  let rawResolution: string;
+
+  if (numberedResolution.includes('{{')) {
+    // Есть слоты — заполняем
+    rawResolution = fillSlots(numberedResolution)
+      .replace(/\s*\{\{\d+\}\}/g, '')
+      .replace(/\n{3,}/g, '\n\n')
+      .trim();
+  } else if (parsed.resolution && String(parsed.resolution).trim() !== '') {
+    // Нет слотов — используем resolution от LLM
+    rawResolution = String(parsed.resolution).trim();
+  } else {
+    rawResolution = '';
+  }
 
   return { assembledResearch, rawResolution };
 };

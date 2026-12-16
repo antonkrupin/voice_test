@@ -6,7 +6,7 @@ const HANDLERS = {
     mammography: utilsMammo,
 };
 
-export const getHandler = (profile) => HANDLERS[profile?.id] || utilsUzi;
+export const getHandler = (profileId) => HANDLERS[profileId] || utilsUzi;
 
 export {
     writeLog,

@@ -5,6 +5,7 @@ build/
 .vite/
 .next/
 coverage/
+templateElements/
 
 # Окружение и секреты
 .env
