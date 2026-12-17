@@ -23,6 +23,24 @@ router.get('/profiles', async (_req: Request, res: Response) => {
   }
 });
 
+router.get('/profiles/:id', async (req: Request, res: Response) => {
+  const id = Number(req.params.id);
+  try {
+    const rec = await prisma.recognitionHistory.findUnique({
+      where: {id},
+    });
+
+     return res.json({
+      success: true,
+      data: rec,
+    });
+  } catch (err) {
+      const message = err instanceof Error ? err.message : 'Неизвестная ошибка';
+      console.error('❌ Ошибка получения истории:', message);
+      res.status(500).json({ success: false, error: message });
+  }
+})
+
 // ── GET /api/history — история распознаваний (с пагинацией) ──
 router.get('/history', async (req: Request, res: Response) => {
   try {
