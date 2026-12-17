@@ -98,9 +98,7 @@ const HistoryPage: FC = () => {
                   </td>
                   <td style={styles.td}>{item.pathology || '—'}</td>
                   <td style={styles.td}>{item.responseTimeMs} мс</td>
-                  <td style={styles.td}>
-                    {new Date(item.createdAt).toLocaleString('ru-RU')}
-                  </td>
+                  <td style={styles.td}>{new Date(item.createdAt).toLocaleString('ru-RU')}</td>
                 </tr>
               ))}
             </tbody>

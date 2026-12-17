@@ -63,9 +63,7 @@ const ProfilesPage: FC = () => {
                 <td style={styles.td}>{p.name}</td>
                 <td style={styles.td}>{p.keywords.join(', ')}</td>
                 <td style={styles.td}>{p.isActive ? '✅' : '❌'}</td>
-                <td style={styles.td}>
-                  {new Date(p.createdAt).toLocaleString('ru-RU')}
-                </td>
+                <td style={styles.td}>{new Date(p.createdAt).toLocaleString('ru-RU')}</td>
               </tr>
             ))}
           </tbody>

@@ -15,10 +15,15 @@ const TABS: Tab[] = [
 
 const App: FC = () => {
   return (
-    <div style={{ fontFamily: 'sans-serif', maxWidth: '960px', margin: '20px auto', padding: '0 20px' }}>
-      <h2 style={{ marginBottom: '16px', color: '#f1f5f9' }}>
-        🏥 Медицинский голосовой ассистент
-      </h2>
+    <div
+      style={{
+        fontFamily: 'sans-serif',
+        maxWidth: '960px',
+        margin: '20px auto',
+        padding: '0 20px',
+      }}
+    >
+      <h2 style={{ marginBottom: '16px', color: '#f1f5f9' }}>🏥 Медицинский голосовой ассистент</h2>
 
       {/* Таб-навигация */}
       <div
